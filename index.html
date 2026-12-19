@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#8bb158">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>MintCAD 3D - Web, Linux & Android Modeler</title>
+    <!-- Tailwind CSS & Font Awesome Icons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Three.js & Loaders/Exporters via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/3MFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/SVGLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
+    <!-- JSZip required by Three.js 3MFLoader -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <style>
+        /* Linux Mint Cinnamon Dark Theme Palette */
+        :root {
+            --mint-bg: #1e1e1e;
+            --mint-panel: #2b2b2b;
+            --mint-border: #3c3c3c;
+            --mint-accent: #8bb158;
+            --mint-accent-hover: #9bc464;
+            --mint-text: #e2e2e2;
+            --mint-muted: #9a9a9a;
+        }
+
+        body {
+            background-color: var(--mint-bg);
+            color: var(--mint-text);
+            font-family: 'Ubuntu', 'Cantarell', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--mint-bg); }
+        ::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--mint-accent); }
+
+        /* Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: var(--mint-accent);
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #454545;
+            border-radius: 2px;
+        }
+        input[type=range]:focus { outline: none; }
+
+        .panel-box {
+            background-color: var(--mint-panel);
+            border: 1px solid var(--mint-border);
+        }
+
+        .btn-mint {
+            background-color: var(--mint-accent);
+            color: #151515;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .btn-mint:hover { background-color: var(--mint-accent-hover); }
+
+        .btn-tool {
+            background-color: #363636;
+            border: 1px solid #484848;
+            color: var(--mint-text);
+            transition: all 0.15s ease;
+        }
+        .btn-tool:hover {
+            background-color: #424242;
+            border-color: var(--mint-accent);
+        }
+        .btn-tool.active {
+            background-color: rgba(139, 177, 88, 0.2);
+            border-color: var(--mint-accent);
+            color: var(--mint-accent);
+        }
+
+        #toast-container {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        /* Smooth touch controls on Android/iOS */
+        #viewport-container canvas { touch-action: none; }
+        @media (max-width: 1024px) {
+            .sidebar-drawer {
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                z-index: 30;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+                transition: transform 0.2s ease;
+            }
+            .sidebar-drawer.left-drawer.closed { transform: translateX(-100%); }
+            .sidebar-drawer.right-drawer.closed { transform: translateX(100%); }
+        }
+    </style>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon-192.png">
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+    <!-- TOP MENU BAR -->
+    <header class="h-12 panel-box border-t-0 border-x-0 flex items-center justify-between px-2 sm:px-4 z-40 shadow-md gap-2 overflow-x-auto">
+        <div class="flex items-center space-x-2 shrink-0">
+            <button id="btn-toggle-left" class="lg:hidden btn-tool px-2 py-1.5 rounded text-xs" title="Toggle Primitives & Scene">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+
+            <div class="w-7 h-7 rounded-full bg-[#8bb158] flex items-center justify-center text-[#1e1e1e] font-bold shadow shrink-0">
+                <i class="fa-solid fa-cube"></i>
+            </div>
+            <span class="font-bold tracking-wide text-sm hidden sm:inline">MintCAD <span class="text-xs font-normal text-[#8bb158] ml-1">v1.2</span></span>
+
+            <div class="h-5 w-[1px] bg-[#444] mx-1 hidden sm:block"></div>
+
+            <!-- File Import (STL, 3MF, OBJ, STEP, SVG, DXF/DWG/DVG, PNG/JPG) -->
+            <label class="btn-tool px-2.5 sm:px-3 py-1.5 rounded text-xs cursor-pointer flex items-center gap-1.5" title="Import STL, 3MF, OBJ, STEP, SVG, DXF/DWG/DVG, or Image (PNG/JPG)">
+                <i class="fa-solid fa-file-import text-[#8bb158]"></i>
+                <span class="hidden md:inline">Import File</span>
+                <span class="md:hidden">Import</span>
+                <input type="file" id="file-input" accept=".stl,.3mf,.obj,.step,.stp,.svg,.png,.jpg,.jpeg,.webp,.dxf,.dwg,.dvg" class="hidden">
+            </label>
+
+            <button id="btn-export-stl" class="btn-tool px-2.5 sm:px-3 py-1.5 rounded text-xs flex items-center gap-1.5" title="Export selected or all meshes as STL">
+                <i class="fa-solid fa-file-export text-[#8bb158]"></i>
+                <span class="hidden sm:inline">Export STL</span>
+                <span class="sm:hidden">STL</span>
+            </button>
+        </div>
+
+        <!-- Transform Mode Toggles -->
+        <div class="flex items-center space-x-1 bg-[#1e1e1e] p-1 rounded border border-[#3c3c3c] shrink-0">
+            <button id="mode-translate" class="btn-tool active px-2 py-1 rounded text-xs" title="Move (G)">
+                <i class="fa-solid fa-arrows-up-down-left-right"></i> <span class="hidden md:inline">Move</span>
+            </button>
+            <button id="mode-rotate" class="btn-tool px-2 py-1 rounded text-xs" title="Rotate (R)">
+                <i class="fa-solid fa-rotate"></i> <span class="hidden md:inline">Rotate</span>
+            </button>
+            <button id="mode-scale" class="btn-tool px-2 py-1 rounded text-xs" title="Scale (S)">
+                <i class="fa-solid fa-maximize"></i> <span class="hidden md:inline">Scale</span>
+            </button>
+        </div>
+
+        <!-- View & Helper Toggles -->
+        <div class="flex items-center space-x-1.5 shrink-0">
+            <button id="btn-wireframe" class="btn-tool px-2 sm:px-2.5 py-1.5 rounded text-xs hidden sm:flex items-center gap-1" title="Toggle Wireframe Overlay">
+                <i class="fa-solid fa-border-all"></i> <span class="hidden xl:inline">Wireframe</span>
+            </button>
+            <button id="btn-reset-cam" class="btn-tool px-2 sm:px-2.5 py-1.5 rounded text-xs" title="Reset Camera View">
+                <i class="fa-solid fa-video"></i>
+            </button>
+            <button id="btn-install-app" class="hidden btn-mint px-2.5 py-1.5 rounded text-xs flex items-center gap-1" title="Install as Android / Desktop App">
+                <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">Install</span>
+            </button>
+            <button id="btn-help" class="btn-tool px-2 sm:px-2.5 py-1.5 rounded text-xs text-[#8bb158]" title="Setup & Help">
+                <i class="fa-solid fa-circle-question"></i> <span class="hidden lg:inline">Help</span>
+            </button>
+            <button id="btn-toggle-right" class="lg:hidden btn-tool px-2 py-1.5 rounded text-xs text-[#8bb158]" title="Toggle Modifiers & Inspector">
+                <i class="fa-solid fa-sliders"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- LEFT SIDEBAR: Primitives & Scene Hierarchy -->
+        <aside id="left-sidebar" class="sidebar-drawer left-drawer closed lg:static w-64 panel-box border-y-0 border-l-0 flex flex-col justify-between z-30">
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <!-- Primitives Palette -->
+                <div class="p-3 border-b border-[#3c3c3c]">
+                    <div class="text-xs font-bold uppercase tracking-wider text-[#8bb158] mb-2">Add Primitives</div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button onclick="addPrimitive('cylinder')" class="btn-tool py-1.5 px-2 rounded text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-database text-[#8bb158]"></i> Cylinder
+                        </button>
+                        <button onclick="addPrimitive('threaded_bolt')" class="btn-tool py-1.5 px-2 rounded text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-screw text-[#8bb158]"></i> Bolt
+                        </button>
+                        <button onclick="addPrimitive('box')" class="btn-tool py-1.5 px-2 rounded text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-cube text-[#8bb158]"></i> Box
+                        </button>
+                        <button onclick="addPrimitive('sphere')" class="btn-tool py-1.5 px-2 rounded text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle text-[#8bb158]"></i> Sphere
+                        </button>
+                        <button onclick="addPrimitive('torus')" class="btn-tool py-1.5 px-2 rounded text-xs flex items-center gap-1.5">
+                            <i class="fa-regular fa-circle text-[#8bb158]"></i> Torus
+                        </button>
+                        <button onclick="addPrimitive('tube')" class="btn-tool py-1.5 px-2 rounded text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-ring text-[#8bb158]"></i> Pipe
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scene Hierarchy -->
+                <div class="p-3 flex-1 flex flex-col overflow-hidden">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-[#8bb158]">Scene Objects</span>
+                        <span id="obj-count" class="text-[10px] bg-[#1e1e1e] border border-[#3c3c3c] px-1.5 py-0.5 rounded text-[#9a9a9a]">0</span>
+                    </div>
+                    <div id="scene-tree" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
+                </div>
+            </div>
+
+            <!-- Selected Object Actions -->
+            <div class="p-3 border-t border-[#3c3c3c] bg-[#242424] flex gap-2">
+                <button id="btn-duplicate" class="btn-tool flex-1 py-1.5 rounded text-xs flex items-center justify-center gap-1" disabled>
+                    <i class="fa-regular fa-copy"></i> Clone
+                </button>
+                <button id="btn-delete" class="btn-tool flex-1 py-1.5 rounded text-xs text-red-400 hover:border-red-400 flex items-center justify-center gap-1" disabled>
+                    <i class="fa-solid fa-trash"></i> Delete
+                </button>
+            </div>
+        </aside>
+
+        <!-- CENTER 3D VIEWPORT -->
+        <main id="viewport-container" class="flex-1 relative bg-[#181818] cursor-crosshair">
+            <div class="absolute top-3 left-3 pointer-events-none text-[11px] text-[#9a9a9a] bg-[#1e1e1e]/80 px-2.5 py-1.5 rounded border border-[#3c3c3c]">
+                <div><strong class="text-[#8bb158]">LMB:</strong> Select / Orbit &nbsp;|&nbsp; <strong class="text-[#8bb158]">RMB:</strong> Pan &nbsp;|&nbsp; <strong class="text-[#8bb158]">Scroll:</strong> Zoom</div>
+                <div class="mt-0.5">Grid: 10mm major / 1mm minor (Print Bed: 220x220mm)</div>
+            </div>
+
+            <div id="mesh-stats" class="absolute bottom-3 left-3 pointer-events-none text-[11px] text-[#9a9a9a] bg-[#1e1e1e]/80 px-2.5 py-1 rounded border border-[#3c3c3c]">
+                No object selected
+            </div>
+        </main>
+
+        <!-- RIGHT SIDEBAR: Modifiers (Scale, Threading, Bending, Warping) -->
+        <aside id="right-sidebar" class="sidebar-drawer right-drawer closed lg:static w-80 max-w-[90vw] panel-box border-y-0 border-r-0 flex flex-col z-30 overflow-y-auto">
+            <div id="no-selection-panel" class="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#9a9a9a]">
+                <i class="fa-solid fa-arrow-pointer text-3xl mb-3 text-[#4a4a4a]"></i>
+                <p class="text-sm font-medium text-[#ccc]">No Object Selected</p>
+                <p class="text-xs mt-1">Click an object in the 3D view, add a primitive, or import a file to scale, thread, bend, or warp it.</p>
+            </div>
+
+            <div id="inspector-panel" class="hidden flex-1 flex flex-col divide-y divide-[#3c3c3c]">
+
+                <!-- Properties -->
+                <div class="p-3.5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-[#8bb158]">Properties</span>
+                        <button id="btn-bake-modifiers" class="text-[10px] bg-[#363636] hover:bg-[#8bb158] hover:text-black px-2 py-0.5 rounded transition" title="Bake current bends/warps permanently into base mesh">
+                            <i class="fa-solid fa-check-double"></i> Apply / Bake Deforms
+                        </button>
+                    </div>
+                    <input type="text" id="prop-name" class="w-full bg-[#1e1e1e] border border-[#3c3c3c] rounded px-2.5 py-1 text-xs text-white focus:outline-none focus:border-[#8bb158] mb-2">
+
+                    <div class="flex items-center justify-between text-xs mt-2">
+                        <span class="text-[#9a9a9a]">Subdivide Mesh (Smooth Deform):</span>
+                        <button id="btn-subdivide" class="btn-tool px-2 py-1 rounded text-[11px]">
+                            <i class="fa-solid fa-table-cells"></i> Subdivide +
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scale & Resize -->
+                <div class="p-3.5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-[#8bb158] flex items-center gap-1.5">
+                            <i class="fa-solid fa-maximize"></i> Scale & Resize
+                        </span>
+                        <button onclick="resetScale()" class="text-[10px] text-[#9a9a9a] hover:text-white underline">Reset</button>
+                    </div>
+                    <div class="space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Uniform Scale</span>
+                                <span id="val-scale-uniform" class="text-[#8bb158] font-mono">1.00x</span>
+                            </div>
+                            <input type="range" id="scale-uniform" min="0.1" max="5.0" step="0.05" value="1">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 pt-1">
+                            <div>
+                                <div class="flex justify-between text-[10px] mb-1">
+                                    <span>X</span>
+                                    <span id="val-scale-x" class="text-[#8bb158] font-mono">1.00</span>
+                                </div>
+                                <input type="range" id="scale-x" min="0.1" max="5.0" step="0.05" value="1">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[10px] mb-1">
+                                    <span>Y</span>
+                                    <span id="val-scale-y" class="text-[#8bb158] font-mono">1.00</span>
+                                </div>
+                                <input type="range" id="scale-y" min="0.1" max="5.0" step="0.05" value="1">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[10px] mb-1">
+                                    <span>Z</span>
+                                    <span id="val-scale-z" class="text-[#8bb158] font-mono">1.00</span>
+                                </div>
+                                <input type="range" id="scale-z" min="0.1" max="5.0" step="0.05" value="1">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cylinder & Threading -->
+                <div id="thread-section" class="p-3.5 bg-[#262924]">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-[#8bb158] flex items-center gap-1.5">
+                            <i class="fa-solid fa-screw"></i> Cylinder & Threading
+                        </span>
+                        <label class="inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="thread-enable" class="sr-only peer">
+                            <div class="w-8 h-4 bg-[#444] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-[#8bb158]"></div>
+                        </label>
+                    </div>
+                    <p class="text-[11px] text-[#9a9a9a] mb-3">Generates real 3D helical ISO-style screw threads on cylinders.</p>
+
+                    <div id="thread-controls" class="space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Radius (mm)</span>
+                                <span id="val-cyl-radius" class="text-[#8bb158] font-mono">10.0</span>
+                            </div>
+                            <input type="range" id="cyl-radius" min="2" max="40" step="0.5" value="10">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Height (mm)</span>
+                                <span id="val-cyl-height" class="text-[#8bb158] font-mono">30.0</span>
+                            </div>
+                            <input type="range" id="cyl-height" min="5" max="100" step="1" value="30">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Thread Pitch (Turns/Height)</span>
+                                <span id="val-thread-turns" class="text-[#8bb158] font-mono">8</span>
+                            </div>
+                            <input type="range" id="thread-turns" min="1" max="30" step="1" value="8">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Thread Depth (mm)</span>
+                                <span id="val-thread-depth" class="text-[#8bb158] font-mono">1.2</span>
+                            </div>
+                            <input type="range" id="thread-depth" min="0.2" max="4.0" step="0.1" value="1.2">
+                        </div>
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-xs">Thread Direction</span>
+                            <select id="thread-dir" class="bg-[#1e1e1e] border border-[#3c3c3c] rounded px-2 py-0.5 text-xs">
+                                <option value="1">Right-Hand (Standard)</option>
+                                <option value="-1">Left-Hand (Reverse)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bend Deformer -->
+                <div class="p-3.5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-[#8bb158] flex items-center gap-1.5">
+                            <i class="fa-solid fa-bezier-curve"></i> Global Bend Deformer
+                        </span>
+                        <button onclick="resetDeformers('bend')" class="text-[10px] text-[#9a9a9a] hover:text-white underline">Reset</button>
+                    </div>
+                    <p class="text-[11px] text-[#9a9a9a] mb-3">Bends any primitive or imported model along an arc.</p>
+
+                    <div class="space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Bend Angle (Degrees)</span>
+                                <span id="val-bend-angle" class="text-[#8bb158] font-mono">0°</span>
+                            </div>
+                            <input type="range" id="bend-angle" min="-180" max="180" step="1" value="0">
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs">Bend Axis</span>
+                            <select id="bend-axis" class="bg-[#1e1e1e] border border-[#3c3c3c] rounded px-2 py-0.5 text-xs">
+                                <option value="X">Bend around X-Axis</option>
+                                <option value="Z">Bend around Z-Axis</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Warp, Twist & Taper -->
+                <div class="p-3.5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-[#8bb158] flex items-center gap-1.5">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Warp, Twist & Taper
+                        </span>
+                        <button onclick="resetDeformers('warp')" class="text-[10px] text-[#9a9a9a] hover:text-white underline">Reset</button>
+                    </div>
+                    <p class="text-[11px] text-[#9a9a9a] mb-3">Non-linear spatial warping for organic or mechanical shapes.</p>
+
+                    <div class="space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Twist Angle (Degrees)</span>
+                                <span id="val-twist-angle" class="text-[#8bb158] font-mono">0°</span>
+                            </div>
+                            <input type="range" id="twist-angle" min="-360" max="360" step="5" value="0">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Taper Factor</span>
+                                <span id="val-taper-amount" class="text-[#8bb158] font-mono">0.00</span>
+                            </div>
+                            <input type="range" id="taper-amount" min="-0.8" max="1.5" step="0.05" value="0">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Sine Wave Warp</span>
+                                <span id="val-wave-amp" class="text-[#8bb158] font-mono">0.0</span>
+                            </div>
+                            <input type="range" id="wave-amp" min="0" max="10" step="0.2" value="0">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>Wave Frequency</span>
+                                <span id="val-wave-freq" class="text-[#8bb158] font-mono">2.0</span>
+                            </div>
+                            <input type="range" id="wave-freq" min="0.5" max="8" step="0.5" value="2">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- HELP MODAL -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+        <div class="panel-box max-w-lg w-full rounded-lg shadow-2xl overflow-hidden">
+            <div class="bg-[#242424] px-4 py-3 border-b border-[#3c3c3c] flex justify-between items-center">
+                <h3 class="font-bold text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-[#8bb158]"></i> MintCAD 3D Quick Guide
+                </h3>
+                <button onclick="document.getElementById('help-modal').classList.add('hidden')" class="text-[#9a9a9a] hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-5 text-xs space-y-3 text-[#d0d0d0] leading-relaxed max-h-[70vh] overflow-y-auto">
+                <p><strong>Supported Imports:</strong> STL, 3MF, OBJ, STEP (.step/.stp), SVG, ASCII DXF/DWG/DVG, and Images (PNG, JPG, WebP).</p>
+                <p><strong>Shortcuts:</strong> <code class="text-[#8bb158]">G</code> Move, <code class="text-[#8bb158]">R</code> Rotate, <code class="text-[#8bb158]">S</code> Scale, <code class="text-[#8bb158]">Delete</code> Remove.</p>
+                <p class="text-[#9a9a9a]"><strong>Tip for Bending Imported Models:</strong> If an imported STL/OBJ looks angular when bent, click <strong>Subdivide +</strong> in the right panel before bending.</p>
+            </div>
+            <div class="bg-[#242424] px-4 py-2.5 border-t border-[#3c3c3c] flex justify-end">
+                <button onclick="document.getElementById('help-modal').classList.add('hidden')" class="btn-mint px-4 py-1.5 rounded text-xs">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div id="toast-container"></div>
+
+    <script>
+        /**
+         * MintCAD 3D Engine
+         * Supports STL, 3MF, OBJ, STEP, SVG, ASCII DXF/DWG/DVG, and Image imports,
+         * parametric helical cylinder threading, and non-destructive bend/twist/taper/wave warping.
+         */
+
+        let scene, camera, renderer, orbitControls, transformControls;
+        let raycaster, mouse;
+        let cadObjects = [];
+        let selectedObj = null;
+        let wireframeMode = false;
+        let objectCounter = 1;
+        let occtInstancePromise = null;
+
+        const defaultMaterial = new THREE.MeshStandardMaterial({
+            color: 0x8bb158,
+            roughness: 0.35,
+            metalness: 0.25,
+            side: THREE.DoubleSide
+        });
+
+        const selectedMaterial = new THREE.MeshStandardMaterial({
+            color: 0xa4d169,
+            emissive: 0x1c290d,
+            roughness: 0.3,
+            metalness: 0.3,
+            side: THREE.DoubleSide
+        });
+
+        function init() {
+            const container = document.getElementById('viewport-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x181818);
+
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 2000);
+            camera.position.set(65, 55, 75);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            // Studio 3-point lighting
+            scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+            const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.85);
+            dirLight1.position.set(60, 100, 60);
+            scene.add(dirLight1);
+            const dirLight2 = new THREE.DirectionalLight(0x9ec4ff, 0.4);
+            dirLight2.position.set(-60, -40, -60);
+            scene.add(dirLight2);
+
+            // 220x220mm Print Bed Grid & Axes
+            scene.add(new THREE.GridHelper(220, 22, 0x4f6632, 0x2c2c2c));
+            scene.add(new THREE.AxesHelper(25));
+
+            orbitControls = new THREE.OrbitControls(camera, renderer.domElement);
+            orbitControls.enableDamping = true;
+            orbitControls.dampingFactor = 0.08;
+
+            transformControls = new THREE.TransformControls(camera, renderer.domElement);
+            transformControls.addEventListener('dragging-changed', (event) => {
+                orbitControls.enabled = !event.value;
+            });
+            transformControls.addEventListener('objectChange', () => {
+                if (selectedObj && transformControls.getMode() === 'scale') {
+                    syncScaleUI(selectedObj);
+                    updateMeshStats(selectedObj);
+                }
+            });
+            scene.add(transformControls);
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('keydown', onKeyDown);
+
+            setupUIListeners();
+            addPrimitive('threaded_bolt');
+            animate();
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const icon = type === 'error' ? 'fa-circle-exclamation text-red-400' : 'fa-circle-check text-[#8bb158]';
+            toast.className = 'bg-[#2b2b2b] border border-[#454545] text-white text-xs px-4 py-2 rounded shadow-lg flex items-center gap-2 transition-opacity duration-300';
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${msg}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function buildCylinderGeometry(params) {
+            const { radius, height, threaded, turns, depth, direction } = params;
+            const radialSegments = threaded ? 96 : 64;
+            const heightSegments = threaded ? Math.max(64, turns * 14) : 48;
+
+            const geom = new THREE.CylinderGeometry(radius, radius, height, radialSegments, heightSegments, false);
+            const pos = geom.attributes.position;
+
+            if (threaded) {
+                const halfHeight = height / 2;
+                const margin = Math.min(height * 0.06, 1.5);
+
+                for (let i = 0; i < pos.count; i++) {
+                    const x = pos.getX(i);
+                    const y = pos.getY(i);
+                    const z = pos.getZ(i);
+                    const r = Math.sqrt(x * x + z * z);
+
+                    if (r > radius * 0.85) {
+                        const angle = Math.atan2(z, x);
+                        const normY = (y + halfHeight) / height;
+
+                        let endFade = 1.0;
+                        const distFromEnd = halfHeight - Math.abs(y);
+                        if (distFromEnd < margin) {
+                            endFade = Math.max(0, distFromEnd / margin);
+                        }
+
+                        const phase = (normY * turns * Math.PI * 2) - (direction * angle);
+                        const rawSin = Math.sin(phase);
+                        const threadProfile = Math.sign(rawSin) * Math.pow(Math.abs(rawSin), 0.75);
+                        const displacement = ((threadProfile + 1) * 0.5) * depth * endFade;
+                        const scale = (r + displacement) / r;
+
+                        pos.setX(i, x * scale);
+                        pos.setZ(i, z * scale);
+                    }
+                }
+            }
+
+            geom.computeVertexNormals();
+            return geom;
+        }
+
+        function addPrimitive(type) {
+            let geometry;
+            let name = '';
+            let isCylinder = false;
+            let cylParams = { radius: 10, height: 30, threaded: false, turns: 8, depth: 1.2, direction: 1 };
+
+            switch (type) {
+                case 'cylinder':
+                    isCylinder = true;
+                    name = `Cylinder_${objectCounter++}`;
+                    geometry = buildCylinderGeometry(cylParams);
+                    break;
+                case 'threaded_bolt':
+                    isCylinder = true;
+                    cylParams.threaded = true;
+                    name = `Threaded_Cyl_${objectCounter++}`;
+                    geometry = buildCylinderGeometry(cylParams);
+                    break;
+                case 'box':
+                    name = `Box_${objectCounter++}`;
+                    geometry = new THREE.BoxGeometry(20, 20, 20, 16, 16, 16);
+                    break;
+                case 'sphere':
+                    name = `Sphere_${objectCounter++}`;
+                    geometry = new THREE.SphereGeometry(12, 48, 32);
+                    break;
+                case 'torus':
+                    name = `Torus_${objectCounter++}`;
+                    geometry = new THREE.TorusGeometry(12, 4, 32, 64);
+                    break;
+                case 'tube':
+                    name = `Pipe_${objectCounter++}`;
+                    const pts = [
+                        new THREE.Vector2(8, -15),
+                        new THREE.Vector2(10, -15),
+                        new THREE.Vector2(10, 15),
+                        new THREE.Vector2(8, 15),
+                        new THREE.Vector2(8, -15)
+                    ];
+                    geometry = new THREE.LatheGeometry(pts, 48);
+                    break;
+            }
+
+            geometry.computeBoundingBox();
+            const yOffset = -geometry.boundingBox.min.y;
+            const mesh = new THREE.Mesh(geometry, defaultMaterial.clone());
+            mesh.position.set(0, yOffset, 0);
+
+            registerCadObject(mesh, name, isCylinder, cylParams);
+            showToast(`Added ${name}`);
+        }
+
+        function registerCadObject(mesh, name, isCylinder = false, cylParams = null) {
+            const basePositions = Float32Array.from(mesh.geometry.attributes.position.array);
+
+            const cadObj = {
+                id: THREE.MathUtils.generateUUID(),
+                name: name,
+                mesh: mesh,
+                isCylinder: isCylinder,
+                cylParams: cylParams || { radius: 10, height: 30, threaded: false, turns: 8, depth: 1.2, direction: 1 },
+                basePositions: basePositions,
+                deformers: {
+                    bendAngle: 0,
+                    bendAxis: 'X',
+                    twistAngle: 0,
+                    taperAmount: 0,
+                    waveAmp: 0,
+                    waveFreq: 2.0
+                }
+            };
+
+            mesh.userData.cadObj = cadObj;
+            scene.add(mesh);
+            cadObjects.push(cadObj);
+
+            updateSceneTree();
+            selectObject(cadObj);
+        }
+
+        function applyDeformations(cadObj) {
+            const geom = cadObj.mesh.geometry;
+            const pos = geom.attributes.position;
+            const base = cadObj.basePositions;
+            const def = cadObj.deformers;
+
+            let minY = Infinity, maxY = -Infinity;
+            for (let i = 1; i < base.length; i += 3) {
+                if (base[i] < minY) minY = base[i];
+                if (base[i] > maxY) maxY = base[i];
+            }
+            const height = Math.max(0.001, maxY - minY);
+            const midY = (minY + maxY) * 0.5;
+
+            const bendRad = THREE.MathUtils.degToRad(def.bendAngle);
+            const twistRad = THREE.MathUtils.degToRad(def.twistAngle);
+
+            for (let i = 0; i < pos.count; i++) {
+                const i3 = i * 3;
+                let x = base[i3];
+                let y = base[i3 + 1];
+                let z = base[i3 + 2];
+
+                const normY = (y - midY) / height;
+
+                if (Math.abs(def.taperAmount) > 0.001) {
+                    const taperScale = Math.max(0.05, 1 + def.taperAmount * normY);
+                    x *= taperScale;
+                    z *= taperScale;
+                }
+
+                if (Math.abs(twistRad) > 0.001) {
+                    const angle = twistRad * normY;
+                    const cos = Math.cos(angle);
+                    const sin = Math.sin(angle);
+                    const nx = x * cos - z * sin;
+                    const nz = x * sin + z * cos;
+                    x = nx;
+                    z = nz;
+                }
+
+                if (def.waveAmp > 0.001) {
+                    x += Math.sin(normY * Math.PI * 2 * def.waveFreq) * def.waveAmp;
+                }
+
+                if (Math.abs(bendRad) > 0.001) {
+                    const radius = height / bendRad;
+                    const theta = (y - midY) / radius;
+                    const cosT = Math.cos(theta);
+                    const sinT = Math.sin(theta);
+
+                    if (def.bendAxis === 'X') {
+                        const r = radius - z;
+                        y = midY + r * sinT;
+                        z = radius - r * cosT;
+                    } else {
+                        const r = radius - x;
+                        y = midY + r * sinT;
+                        x = radius - r * cosT;
+                    }
+                }
+
+                pos.setXYZ(i, x, y, z);
+            }
+
+            pos.needsUpdate = true;
+            geom.computeVertexNormals();
+            updateMeshStats(cadObj);
+        }
+
+        function bakeDeformations() {
+            if (!selectedObj) return;
+            selectedObj.basePositions = Float32Array.from(selectedObj.mesh.geometry.attributes.position.array);
+            selectedObj.deformers = { bendAngle: 0, bendAxis: 'X', twistAngle: 0, taperAmount: 0, waveAmp: 0, waveFreq: 2.0 };
+            syncInspectorUI(selectedObj);
+            showToast('Deformations baked into base mesh');
+        }
+
+        function subdivideSelectedMesh() {
+            if (!selectedObj) return;
+            let geom = selectedObj.mesh.geometry;
+            if (geom.index) geom = geom.toNonIndexed();
+            const oldPos = geom.attributes.position.array;
+            if (oldPos.length / 9 > 60000) {
+                showToast('Mesh is already very dense!', 'error');
+                return;
+            }
+            const newPos = new Float32Array(oldPos.length * 4);
+            let offset = 0;
+            for (let i = 0; i < oldPos.length; i += 9) {
+                const ax = oldPos[i], ay = oldPos[i+1], az = oldPos[i+2];
+                const bx = oldPos[i+3], by = oldPos[i+4], bz = oldPos[i+5];
+                const cx = oldPos[i+6], cy = oldPos[i+7], cz = oldPos[i+8];
+
+                const abx = (ax + bx) * 0.5, aby = (ay + by) * 0.5, abz = (az + bz) * 0.5;
+                const bcx = (bx + cx) * 0.5, bcy = (by + cy) * 0.5, bcz = (bz + cz) * 0.5;
+                const cax = (cx + ax) * 0.5, cay = (cy + ay) * 0.5, caz = (cz + az) * 0.5;
+
+                newPos.set([ax, ay, az, abx, aby, abz, cax, cay, caz], offset); offset += 9;
+                newPos.set([abx, aby, abz, bx, by, bz, bcx, bcy, bcz], offset); offset += 9;
+                newPos.set([cax, cay, caz, bcx, bcy, bcz, cx, cy, cz], offset); offset += 9;
+                newPos.set([abx, aby, abz, bcx, bcy, bcz, cax, cay, caz], offset); offset += 9;
+            }
+            const newGeom = new THREE.BufferGeometry();
+            newGeom.setAttribute('position', new THREE.BufferAttribute(newPos, 3));
+            newGeom.computeVertexNormals();
+            selectedObj.mesh.geometry.dispose();
+            selectedObj.mesh.geometry = newGeom;
+            selectedObj.basePositions = Float32Array.from(newPos);
+            applyDeformations(selectedObj);
+            showToast('Subdivided mesh for smoother bending');
+        }
+
+        // Lazily load OpenCASCADE WebAssembly for STEP imports
+        function loadOcctEngine() {
+            if (occtInstancePromise) return occtInstancePromise;
+            occtInstancePromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/occt-import-js@0.0.22/dist/occt-import-js.js';
+                script.onload = () => {
+                    if (typeof occtimportjs === 'function') {
+                        occtimportjs({
+                            locateFile: (file) => `https://cdn.jsdelivr.net/npm/occt-import-js@0.0.22/dist/${file}`
+                        }).then(resolve).catch(reject);
+                    } else {
+                        reject(new Error('OpenCASCADE WASM failed to initialize.'));
+                    }
+                };
+                script.onerror = () => reject(new Error('Failed to load STEP engine (check internet connection).'));
+                document.head.appendChild(script);
+            });
+            return occtInstancePromise;
+        }
+
+        function handleFileImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const filename = file.name;
+            const ext = filename.split('.').pop().toLowerCase();
+
+            if (ext === 'svg') {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try { importSVG(e.target.result, filename); }
+                    catch (err) { showToast(`Error parsing SVG: ${err.message}`, 'error'); }
+                };
+                reader.readAsText(file);
+                event.target.value = '';
+                return;
+            }
+
+            if (ext === 'obj') {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const loader = new THREE.OBJLoader();
+                        const group = loader.parse(e.target.result);
+                        let importedCount = 0;
+                        group.traverse((child) => {
+                            if (child.isMesh && child.geometry) {
+                                child.updateMatrixWorld();
+                                const clonedGeom = child.geometry.clone();
+                                clonedGeom.applyMatrix4(child.matrixWorld);
+                                finalizeImportedGeometry(clonedGeom, importedCount === 0 ? filename : `${filename}_${importedCount + 1}`);
+                                importedCount++;
+                            }
+                        });
+                        if (importedCount === 0) showToast('No 3D meshes found in OBJ file.', 'error');
+                    } catch (err) {
+                        showToast(`Error parsing OBJ: ${err.message}`, 'error');
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = '';
+                return;
+            }
+
+            if (['dxf', 'dwg', 'dvg'].includes(ext)) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try { importCADDrawing(e.target.result, filename, ext); }
+                    catch (err) { showToast(`Error importing ${ext.toUpperCase()}: ${err.message}`, 'error'); }
+                };
+                reader.readAsArrayBuffer(file);
+                event.target.value = '';
+                return;
+            }
+
+            if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try { importImageAsRelief(e.target.result, filename); }
+                    catch (err) { showToast(`Error loading image: ${err.message}`, 'error'); }
+                };
+                reader.readAsDataURL(file);
+                event.target.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const buffer = e.target.result;
+                try {
+                    if (ext === 'stl') {
+                        const geometry = new THREE.STLLoader().parse(buffer);
+                        finalizeImportedGeometry(geometry, filename);
+                    } else if (ext === '3mf') {
+                        const group = new THREE.ThreeMFLoader().parse(buffer);
+                        let importedCount = 0;
+                        group.traverse((child) => {
+                            if (child.isMesh && child.geometry) {
+                                child.updateMatrixWorld();
+                                const clonedGeom = child.geometry.clone();
+                                clonedGeom.applyMatrix4(child.matrixWorld);
+                                finalizeImportedGeometry(clonedGeom, `${filename}_${++importedCount}`);
+                            }
+                        });
+                        if (importedCount === 0) showToast('No valid 3D meshes found inside 3MF file.', 'error');
+                    } else if (ext === 'step' || ext === 'stp') {
+                        showToast('Loading STEP CAD engine & tessellating...');
+                        const occt = await loadOcctEngine();
+                        const result = occt.ReadStepFile(new Uint8Array(buffer), null);
+                        if (!result || !result.success || !result.meshes || result.meshes.length === 0) {
+                            showToast('Could not extract 3D solids from STEP file.', 'error');
+                            return;
+                        }
+                        result.meshes.forEach((m, idx) => {
+                            const geom = new THREE.BufferGeometry();
+                            geom.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3));
+                            if (m.attributes.normal && m.attributes.normal.array) {
+                                geom.setAttribute('normal', new THREE.Float32BufferAttribute(m.attributes.normal.array, 3));
+                            }
+                            if (m.index && m.index.array) {
+                                geom.setIndex(new THREE.Uint32BufferAttribute(m.index.array, 1));
+                            }
+                            const partName = m.name ? m.name : (result.meshes.length === 1 ? filename : `${filename}_${idx + 1}`);
+                            finalizeImportedGeometry(geom, partName);
+                        });
+                    } else {
+                        showToast('Unsupported format. Use STL, 3MF, OBJ, STEP, SVG, DXF/DWG/DVG, PNG, or JPG.', 'error');
+                    }
+                } catch (err) {
+                    showToast(`Error parsing ${ext.toUpperCase()}: ${err.message}`, 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = '';
+        }
+
+        function importCADDrawing(arrayBuffer, filename, ext) {
+            const bytes = new Uint8Array(arrayBuffer);
+            const header = String.fromCharCode(...bytes.slice(0, 6));
+            if (header.startsWith('AC10') || bytes.slice(0, 64).includes(0)) {
+                showToast(`Binary .${ext.toUpperCase()} is proprietary. Save/convert to .DXF, .SVG, or .STEP via LibreCAD or FreeCAD.`, 'error');
+                return;
+            }
+
+            const text = new TextDecoder('utf-8').decode(bytes);
+            const lines = text.split(/\r?\n/).map(l => l.trim());
+            const shapes = [];
+
+            let i = 0;
+            while (i < lines.length - 1) {
+                const code = lines[i], val = lines[i + 1];
+                if (code === '0' && val === 'CIRCLE') {
+                    let cx = 0, cy = 0, r = 0;
+                    i += 2;
+                    while (i < lines.length - 1 && lines[i] !== '0') {
+                        const c = lines[i], v = parseFloat(lines[i + 1]);
+                        if (c === '10') cx = v;
+                        else if (c === '20') cy = v;
+                        else if (c === '40') r = v;
+                        i += 2;
+                    }
+                    if (r > 0) {
+                        const s = new THREE.Shape();
+                        s.absarc(cx, cy, r, 0, Math.PI * 2, false);
+                        shapes.push(s);
+                    }
+                    continue;
+                }
+                if (code === '0' && val === 'LWPOLYLINE') {
+                    const pts = [];
+                    let curX = null;
+                    i += 2;
+                    while (i < lines.length - 1 && lines[i] !== '0') {
+                        const c = lines[i], v = parseFloat(lines[i + 1]);
+                        if (c === '10') curX = v;
+                        else if (c === '20' && curX !== null) {
+                            pts.push(new THREE.Vector2(curX, v));
+                            curX = null;
+                        }
+                        i += 2;
+                    }
+                    if (pts.length >= 3) {
+                        const s = new THREE.Shape(pts);
+                        s.closePath();
+                        shapes.push(s);
+                    }
+                    continue;
+                }
+                if (code === '0' && val === 'LINE') {
+                    let x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+                    i += 2;
+                    while (i < lines.length - 1 && lines[i] !== '0') {
+                        const c = lines[i], v = parseFloat(lines[i + 1]);
+                        if (c === '10') x1 = v;
+                        else if (c === '20') y1 = v;
+                        else if (c === '11') x2 = v;
+                        else if (c === '21') y2 = v;
+                        i += 2;
+                    }
+                    const dx = x2 - x1, dy = y2 - y1;
+                    const len = Math.hypot(dx, dy);
+                    if (len > 0.001) {
+                        const nx = (-dy / len) * 0.5, ny = (dx / len) * 0.5;
+                        const s = new THREE.Shape([
+                            new THREE.Vector2(x1 + nx, y1 + ny),
+                            new THREE.Vector2(x2 + nx, y2 + ny),
+                            new THREE.Vector2(x2 - nx, y2 - ny),
+                            new THREE.Vector2(x1 - nx, y1 - ny)
+                        ]);
+                        s.closePath();
+                        shapes.push(s);
+                    }
+                    continue;
+                }
+                i += 2;
+            }
+
+            if (shapes.length === 0) {
+                showToast(`No 2D shapes found in ${filename}. Try exporting as ASCII DXF or SVG.`, 'error');
+                return;
+            }
+
+            const geom = new THREE.ExtrudeGeometry(shapes, {
+                depth: 6, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.25, bevelSegments: 2, curveSegments: 24
+            });
+            geom.computeBoundingBox();
+            const size = new THREE.Vector3();
+            geom.boundingBox.getSize(size);
+            const maxDim = Math.max(size.x, size.y, 0.001);
+            if (maxDim > 100 || maxDim < 10) geom.scale(60 / maxDim, 60 / maxDim, 1);
+
+            finalizeImportedGeometry(geom, filename);
+        }
+
+        function importSVG(svgText, filename) {
+            const svgData = new THREE.SVGLoader().parse(svgText);
+            const shapes = [];
+            svgData.paths.forEach((path) => {
+                THREE.SVGLoader.createShapes(path).forEach((s) => shapes.push(s));
+            });
+
+            if (shapes.length === 0) {
+                showToast('No closed vector shapes found in SVG.', 'error');
+                return;
+            }
+
+            const geom = new THREE.ExtrudeGeometry(shapes, {
+                depth: 6, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.3, bevelSegments: 2, curveSegments: 16
+            });
+            geom.scale(1, -1, 1);
+            geom.computeBoundingBox();
+            const size = new THREE.Vector3();
+            geom.boundingBox.getSize(size);
+            const maxDim = Math.max(size.x, size.y, 0.001);
+            if (maxDim > 80 || maxDim < 15) geom.scale(50 / maxDim, 50 / maxDim, 1);
+
+            finalizeImportedGeometry(geom, filename);
+        }
+
+        function importImageAsRelief(dataUrl, filename) {
+            const img = new Image();
+            img.onload = () => {
+                const maxRes = 96;
+                const aspect = img.width / Math.max(1, img.height);
+                const cols = aspect >= 1 ? maxRes : Math.max(16, Math.round(maxRes * aspect));
+                const rows = aspect >= 1 ? Math.max(16, Math.round(maxRes / aspect)) : maxRes;
+
+                const canvas = document.createElement('canvas');
+                canvas.width = cols;
+                canvas.height = rows;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, cols, rows);
+                const imgData = ctx.getImageData(0, 0, cols, rows).data;
+
+                const widthMM = aspect >= 1 ? 60 : 60 * aspect;
+                const heightMM = aspect >= 1 ? 60 / aspect : 60;
+                const geom = new THREE.PlaneGeometry(widthMM, heightMM, cols - 1, rows - 1);
+                geom.rotateX(-Math.PI / 2);
+
+                const pos = geom.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    const ix = i % cols;
+                    const iz = Math.floor(i / cols);
+                    const pIdx = (iz * cols + ix) * 4;
+                    const lum = ((0.299 * imgData[pIdx] + 0.587 * imgData[pIdx + 1] + 0.114 * imgData[pIdx + 2]) / 255) * (imgData[pIdx + 3] / 255);
+                    pos.setY(i, 1.2 + lum * 5.0);
+                }
+
+                geom.rotateX(Math.PI / 2);
+                geom.computeVertexNormals();
+                finalizeImportedGeometry(geom, filename);
+            };
+            img.onerror = () => showToast('Failed to decode image file.', 'error');
+            img.src = dataUrl;
+        }
+
+        function finalizeImportedGeometry(geometry, name) {
+            geometry.computeBoundingBox();
+            const center = new THREE.Vector3();
+            geometry.boundingBox.getCenter(center);
+            geometry.translate(-center.x, -geometry.boundingBox.min.y, -center.z);
+            geometry.computeVertexNormals();
+
+            const mesh = new THREE.Mesh(geometry, defaultMaterial.clone());
+            registerCadObject(mesh, name.replace(/\.[^/.]+$/, ""), false, null);
+            showToast(`Imported ${name}`);
+        }
+
+        function exportSTL() {
+            if (cadObjects.length === 0) {
+                showToast('Nothing in scene to export!', 'error');
+                return;
+            }
+            const exporter = new THREE.STLExporter();
+            const target = selectedObj ? selectedObj.mesh : scene;
+            const exportName = selectedObj ? `${selectedObj.name}.stl` : 'mintcad_assembly.stl';
+            const stlBinary = exporter.parse(target, { binary: true });
+            const blob = new Blob([stlBinary], { type: 'application/octet-stream' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = exportName;
+            link.click();
+            showToast(`Exported ${exportName}`);
+        }
+
+        function selectObject(cadObj) {
+            if (selectedObj) {
+                selectedObj.mesh.material = defaultMaterial.clone();
+                selectedObj.mesh.material.wireframe = wireframeMode;
+            }
+            selectedObj = cadObj;
+
+            if (selectedObj) {
+                selectedObj.mesh.material = selectedMaterial.clone();
+                selectedObj.mesh.material.wireframe = wireframeMode;
+                transformControls.attach(selectedObj.mesh);
+
+                document.getElementById('no-selection-panel').classList.add('hidden');
+                document.getElementById('inspector-panel').classList.remove('hidden');
+                document.getElementById('btn-duplicate').disabled = false;
+                document.getElementById('btn-delete').disabled = false;
+
+                syncInspectorUI(selectedObj);
+                updateMeshStats(selectedObj);
+            } else {
+                transformControls.detach();
+                document.getElementById('no-selection-panel').classList.remove('hidden');
+                document.getElementById('inspector-panel').classList.add('hidden');
+                document.getElementById('btn-duplicate').disabled = true;
+                document.getElementById('btn-delete').disabled = true;
+                document.getElementById('mesh-stats').textContent = 'No object selected';
+            }
+            updateSceneTree();
+        }
+
+        function syncInspectorUI(cadObj) {
+            document.getElementById('prop-name').value = cadObj.name;
+            syncScaleUI(cadObj);
+
+            const threadSec = document.getElementById('thread-section');
+            if (cadObj.isCylinder) {
+                threadSec.classList.remove('hidden');
+                const p = cadObj.cylParams;
+                document.getElementById('thread-enable').checked = p.threaded;
+                document.getElementById('cyl-radius').value = p.radius;
+                document.getElementById('val-cyl-radius').textContent = p.radius.toFixed(1);
+                document.getElementById('cyl-height').value = p.height;
+                document.getElementById('val-cyl-height').textContent = p.height.toFixed(1);
+                document.getElementById('thread-turns').value = p.turns;
+                document.getElementById('val-thread-turns').textContent = p.turns;
+                document.getElementById('thread-depth').value = p.depth;
+                document.getElementById('val-thread-depth').textContent = p.depth.toFixed(1);
+                document.getElementById('thread-dir').value = p.direction;
+            } else {
+                threadSec.classList.add('hidden');
+            }
+
+            const d = cadObj.deformers;
+            document.getElementById('bend-angle').value = d.bendAngle;
+            document.getElementById('val-bend-angle').textContent = `${d.bendAngle}°`;
+            document.getElementById('bend-axis').value = d.bendAxis;
+            document.getElementById('twist-angle').value = d.twistAngle;
+            document.getElementById('val-twist-angle').textContent = `${d.twistAngle}°`;
+            document.getElementById('taper-amount').value = d.taperAmount;
+            document.getElementById('val-taper-amount').textContent = d.taperAmount.toFixed(2);
+            document.getElementById('wave-amp').value = d.waveAmp;
+            document.getElementById('val-wave-amp').textContent = d.waveAmp.toFixed(1);
+            document.getElementById('wave-freq').value = d.waveFreq;
+            document.getElementById('val-wave-freq').textContent = d.waveFreq.toFixed(1);
+        }
+
+        function syncScaleUI(cadObj) {
+            const s = cadObj.mesh.scale;
+            const avg = (s.x + s.y + s.z) / 3;
+            document.getElementById('scale-uniform').value = Math.min(5, Math.max(0.1, avg));
+            document.getElementById('val-scale-uniform').textContent = `${avg.toFixed(2)}x`;
+            document.getElementById('scale-x').value = Math.min(5, Math.max(0.1, s.x));
+            document.getElementById('val-scale-x').textContent = s.x.toFixed(2);
+            document.getElementById('scale-y').value = Math.min(5, Math.max(0.1, s.y));
+            document.getElementById('val-scale-y').textContent = s.y.toFixed(2);
+            document.getElementById('scale-z').value = Math.min(5, Math.max(0.1, s.z));
+            document.getElementById('val-scale-z').textContent = s.z.toFixed(2);
+        }
+
+        function resetScale() {
+            if (!selectedObj) return;
+            selectedObj.mesh.scale.set(1, 1, 1);
+            syncScaleUI(selectedObj);
+            updateMeshStats(selectedObj);
+        }
+
+        function updateSceneTree() {
+            const tree = document.getElementById('scene-tree');
+            document.getElementById('obj-count').textContent = cadObjects.length;
+            tree.innerHTML = '';
+
+            cadObjects.forEach((obj) => {
+                const isSelected = selectedObj && selectedObj.id === obj.id;
+                const item = document.createElement('div');
+                item.className = `px-2.5 py-1.5 rounded text-xs flex items-center justify-between cursor-pointer transition ${
+                    isSelected ? 'bg-[#8bb158]/20 text-[#8bb158] border border-[#8bb158]/50 font-medium' : 'hover:bg-[#333] text-[#ccc]'
+                }`;
+                const icon = obj.isCylinder ? 'fa-screw' : 'fa-cube';
+                item.innerHTML = `<div class="flex items-center gap-2 truncate"><i class="fa-solid ${icon} text-[10px]"></i><span class="truncate">${obj.name}</span></div>`;
+                item.onclick = () => selectObject(obj);
+                tree.appendChild(item);
+            });
+        }
+
+        function updateMeshStats(cadObj) {
+            const geom = cadObj.mesh.geometry;
+            const tris = geom.index ? geom.index.count / 3 : geom.attributes.position.count / 3;
+            geom.computeBoundingBox();
+            const size = new THREE.Vector3();
+            geom.boundingBox.getSize(size);
+            const s = cadObj.mesh.scale;
+            document.getElementById('mesh-stats').innerHTML =
+                `<strong class="text-[#8bb158]">${cadObj.name}</strong> &nbsp;|&nbsp; ` +
+                `Dim: ${(size.x * s.x).toFixed(1)} × ${(size.y * s.y).toFixed(1)} × ${(size.z * s.z).toFixed(1)} mm &nbsp;|&nbsp; ` +
+                `Tris: ${Math.round(tris).toLocaleString()}`;
+        }
+
+        function regenerateSelectedCylinder() {
+            if (!selectedObj || !selectedObj.isCylinder) return;
+            const newGeom = buildCylinderGeometry(selectedObj.cylParams);
+            selectedObj.mesh.geometry.dispose();
+            selectedObj.mesh.geometry = newGeom;
+            selectedObj.basePositions = Float32Array.from(newGeom.attributes.position.array);
+            applyDeformations(selectedObj);
+        }
+
+        function setupUIListeners() {
+            document.getElementById('file-input').addEventListener('change', handleFileImport);
+            document.getElementById('btn-export-stl').addEventListener('click', exportSTL);
+
+            const setMode = (mode, btnId) => {
+                transformControls.setMode(mode);
+                ['mode-translate', 'mode-rotate', 'mode-scale'].forEach(id => document.getElementById(id).classList.remove('active'));
+                document.getElementById(btnId).classList.add('active');
+            };
+            document.getElementById('mode-translate').onclick = () => setMode('translate', 'mode-translate');
+            document.getElementById('mode-rotate').onclick = () => setMode('rotate', 'mode-rotate');
+            document.getElementById('mode-scale').onclick = () => setMode('scale', 'mode-scale');
+
+            document.getElementById('btn-wireframe').onclick = (e) => {
+                wireframeMode = !wireframeMode;
+                e.currentTarget.classList.toggle('active', wireframeMode);
+                cadObjects.forEach(o => o.mesh.material.wireframe = wireframeMode);
+            };
+            document.getElementById('btn-reset-cam').onclick = () => {
+                camera.position.set(65, 55, 75);
+                orbitControls.target.set(0, 10, 0);
+                orbitControls.update();
+            };
+            document.getElementById('btn-help').onclick = () => document.getElementById('help-modal').classList.remove('hidden');
+
+            const leftSidebar = document.getElementById('left-sidebar');
+            const rightSidebar = document.getElementById('right-sidebar');
+            document.getElementById('btn-toggle-left').onclick = () => {
+                leftSidebar.classList.toggle('closed');
+                if (!leftSidebar.classList.contains('closed')) rightSidebar.classList.add('closed');
+            };
+            document.getElementById('btn-toggle-right').onclick = () => {
+                rightSidebar.classList.toggle('closed');
+                if (!rightSidebar.classList.contains('closed')) leftSidebar.classList.add('closed');
+            };
+            document.getElementById('viewport-container').addEventListener('pointerdown', () => {
+                if (window.innerWidth < 1024) {
+                    leftSidebar.classList.add('closed');
+                    rightSidebar.classList.add('closed');
+                }
+            });
+
+            document.getElementById('prop-name').addEventListener('input', (e) => {
+                if (!selectedObj) return;
+                selectedObj.name = e.target.value || 'Unnamed';
+                updateSceneTree();
+                updateMeshStats(selectedObj);
+            });
+
+            document.getElementById('btn-subdivide').onclick = subdivideSelectedMesh;
+            document.getElementById('btn-bake-modifiers').onclick = bakeDeformations;
+
+            document.getElementById('scale-uniform').addEventListener('input', (e) => {
+                if (!selectedObj) return;
+                const v = parseFloat(e.target.value);
+                selectedObj.mesh.scale.set(v, v, v);
+                syncScaleUI(selectedObj);
+                updateMeshStats(selectedObj);
+            });
+            ['x', 'y', 'z'].forEach((axis) => {
+                document.getElementById(`scale-${axis}`).addEventListener('input', (e) => {
+                    if (!selectedObj) return;
+                    selectedObj.mesh.scale[axis] = parseFloat(e.target.value);
+                    syncScaleUI(selectedObj);
+                    updateMeshStats(selectedObj);
+                });
+            });
+
+            document.getElementById('btn-duplicate').onclick = () => {
+                if (!selectedObj) return;
+                const src = selectedObj;
+                const cloneMesh = new THREE.Mesh(src.mesh.geometry.clone(), defaultMaterial.clone());
+                cloneMesh.position.copy(src.mesh.position).add(new THREE.Vector3(25, 0, 0));
+                cloneMesh.rotation.copy(src.mesh.rotation);
+                cloneMesh.scale.copy(src.mesh.scale);
+                registerCadObject(cloneMesh, `${src.name}_copy`, src.isCylinder, { ...src.cylParams });
+                selectedObj.basePositions = Float32Array.from(src.basePositions);
+                selectedObj.deformers = { ...src.deformers };
+                syncInspectorUI(selectedObj);
+                showToast('Object duplicated');
+            };
+
+            document.getElementById('btn-delete').onclick = () => {
+                if (!selectedObj) return;
+                const target = selectedObj;
+                selectObject(null);
+                scene.remove(target.mesh);
+                target.mesh.geometry.dispose();
+                cadObjects = cadObjects.filter(o => o.id !== target.id);
+                updateSceneTree();
+                showToast('Object deleted');
+            };
+
+            document.getElementById('thread-enable').addEventListener('change', (e) => {
+                if (!selectedObj || !selectedObj.isCylinder) return;
+                selectedObj.cylParams.threaded = e.target.checked;
+                regenerateSelectedCylinder();
+            });
+
+            const bindCylSlider = (id, valId, prop, decimals = 1) => {
+                document.getElementById(id).addEventListener('input', (e) => {
+                    if (!selectedObj || !selectedObj.isCylinder) return;
+                    const val = parseFloat(e.target.value);
+                    selectedObj.cylParams[prop] = val;
+                    document.getElementById(valId).textContent = decimals === 0 ? val : val.toFixed(decimals);
+                    regenerateSelectedCylinder();
+                });
+            };
+            bindCylSlider('cyl-radius', 'val-cyl-radius', 'radius', 1);
+            bindCylSlider('cyl-height', 'val-cyl-height', 'height', 1);
+            bindCylSlider('thread-turns', 'val-thread-turns', 'turns', 0);
+            bindCylSlider('thread-depth', 'val-thread-depth', 'depth', 1);
+
+            document.getElementById('thread-dir').addEventListener('change', (e) => {
+                if (!selectedObj || !selectedObj.isCylinder) return;
+                selectedObj.cylParams.direction = parseInt(e.target.value);
+                regenerateSelectedCylinder();
+            });
+
+            const bindDeformSlider = (id, valId, prop, suffix = '', decimals = 0) => {
+                document.getElementById(id).addEventListener('input', (e) => {
+                    if (!selectedObj) return;
+                    const val = parseFloat(e.target.value);
+                    selectedObj.deformers[prop] = val;
+                    document.getElementById(valId).textContent = (decimals === 0 ? val : val.toFixed(decimals)) + suffix;
+                    applyDeformations(selectedObj);
+                });
+            };
+            bindDeformSlider('bend-angle', 'val-bend-angle', 'bendAngle', '°', 0);
+            bindDeformSlider('twist-angle', 'val-twist-angle', 'twistAngle', '°', 0);
+            bindDeformSlider('taper-amount', 'val-taper-amount', 'taperAmount', '', 2);
+            bindDeformSlider('wave-amp', 'val-wave-amp', 'waveAmp', '', 1);
+            bindDeformSlider('wave-freq', 'val-wave-freq', 'waveFreq', '', 1);
+
+            document.getElementById('bend-axis').addEventListener('change', (e) => {
+                if (!selectedObj) return;
+                selectedObj.deformers.bendAxis = e.target.value;
+                applyDeformations(selectedObj);
+            });
+        }
+
+        function resetDeformers(group) {
+            if (!selectedObj) return;
+            if (group === 'bend') selectedObj.deformers.bendAngle = 0;
+            else if (group === 'warp') {
+                selectedObj.deformers.twistAngle = 0;
+                selectedObj.deformers.taperAmount = 0;
+                selectedObj.deformers.waveAmp = 0;
+            }
+            syncInspectorUI(selectedObj);
+            applyDeformations(selectedObj);
+        }
+
+        function onPointerDown(event) {
+            if (event.button !== 0 || transformControls.dragging) return;
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(cadObjects.map(o => o.mesh), false);
+            if (intersects.length > 0) {
+                const hitCadObj = intersects[0].object.userData.cadObj;
+                if (hitCadObj && hitCadObj !== selectedObj) selectObject(hitCadObj);
+            }
+        }
+
+        function onKeyDown(event) {
+            if (document.activeElement.tagName === 'INPUT') return;
+            switch (event.key.toLowerCase()) {
+                case 'g': document.getElementById('mode-translate').click(); break;
+                case 'r': document.getElementById('mode-rotate').click(); break;
+                case 's': document.getElementById('mode-scale').click(); break;
+                case 'delete':
+                case 'backspace':
+                    if (selectedObj) document.getElementById('btn-delete').click();
+                    break;
+            }
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('viewport-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            orbitControls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Inline PWA Manifest & Android Install Prompt
+        (function setupPWA() {
+            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#1e1e1e"/><circle cx="96" cy="96" r="68" fill="#8bb158"/><path d="M96 50 L136 73 L136 119 L96 142 L56 119 L56 73 Z" fill="none" stroke="#1e1e1e" stroke-width="10" stroke-linejoin="round"/><path d="M96 50 L96 142 M56 73 L136 119 M136 73 L56 119" stroke="#1e1e1e" stroke-width="6"/></svg>`;
+            const iconUrl = `data:image/svg+xml;base64,${btoa(iconSvg)}`;
+            const manifest = {
+                name: 'MintCAD 3D Studio',
+                short_name: 'MintCAD',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#1e1e1e',
+                theme_color: '#8bb158',
+                orientation: 'any',
+                icons: [
+                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/json' }));
+            document.head.appendChild(link);
+
+            let deferredPrompt = null;
+            const installBtn = document.getElementById('btn-install-app');
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+                installBtn.classList.remove('hidden');
+            });
+            installBtn.addEventListener('click', async () => {
+                if (!deferredPrompt) return;
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') showToast('MintCAD installed!');
+                deferredPrompt = null;
+                installBtn.classList.add('hidden');
+            });
+        })();
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+    <script>if('serviceWorker' in navigator && location.protocol.startsWith('http')){navigator.serviceWorker.register('./sw.js');}</script>
+</body>
+</html>
